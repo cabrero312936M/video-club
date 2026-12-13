@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Video Club</title>
+<meta name="theme-color" content="#0c0c1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Video Club">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  /* iPad : la barre d'en-tête se replie au lieu de déborder en portrait */
+  @media (max-width: 900px) {
+    header { flex-wrap: wrap; gap: 8px 16px; padding: 8px 14px; }
+    .search-wrap { width: 100%; margin-left: 0; }
+    #vc-search { flex: 1; width: auto; font-size: 16px; }   /* 16px : pas de zoom auto iOS */
+    #genre-nav { top: 0; height: 100vh; }
+  }
+  .cassette, .poster-card, button { -webkit-tap-highlight-color: transparent; }
+</style>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #06060f;
+    --bg2:      #0c0c1c;
+    --bg3:      #111128;
+    --border:   #1e1e38;
+    --wood:     #2a1506;
+    --wood-top: #3e2010;
+    --text:     #c8c8ee;
+    --muted:    #5a5a88;
+    --mono:     'Courier New', Courier, monospace;
+  }
+
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: var(--mono); min-height: 100vh; overflow-x: hidden; }
+
+  /* ── Header ── */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    padding: 10px 20px; display: flex; align-items: center; gap: 20px;
+  }
+  .logo { font-size: 22px; font-weight: bold; letter-spacing: 8px; color: #dde; white-space: nowrap; }
+  .logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 3px; }
+  .header-stats { font-size: 13px; color: var(--muted); line-height: 1.7; }
+  .search-wrap { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  #vc-search {
+    background: var(--bg3); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 14px; width: 200px; font-family: var(--mono); font-size: 12px;
+    border-radius: 3px; outline: none;
+  }
+  #vc-search:focus { border-color: #3a3a70; }
+
+  /* ── Tirage au sort d'un film non vu ── */
+  #btn-pick {
+    background: #2a0a12; color: #ff5470; border: 1px solid #ff5470;
+    padding: 6px 12px; font-family: var(--mono); font-size: 11px; font-weight: bold;
+    letter-spacing: 2px; border-radius: 3px; cursor: pointer; white-space: nowrap;
+    text-shadow: 0 0 6px rgba(255,84,112,.6); box-shadow: 0 0 8px rgba(255,84,112,.25);
+    transition: background .15s, box-shadow .15s;
+  }
+  #btn-pick:hover:not(:disabled) { background: #3d0f1b; box-shadow: 0 0 14px rgba(255,84,112,.5); }
+  #btn-pick:disabled { opacity: .6; cursor: default; }
+  .detail-pick {
+    display: none; font-size: 10px; font-weight: bold; letter-spacing: 3px;
+    color: #ff5470; text-shadow: 0 0 6px rgba(255,84,112,.6); margin-bottom: 6px;
+  }
+  .detail-pick.on { display: block; }
+
+  /* ── Layout ── */
+  #layout { display: flex; align-items: flex-start; }
+
+  /* ── Nav genres ── */
+  #genre-nav {
+    position: sticky; top: 57px;
+    width: 150px; flex-shrink: 0;
+    height: calc(100vh - 57px); overflow-y: auto;
+    background: var(--bg2); border-right: 1px solid var(--border);
+    padding: 12px 0; scrollbar-width: none;
+  }
+  #genre-nav::-webkit-scrollbar { display: none; }
+
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; padding: 8px 14px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 2px;
+    background: none; border: none; cursor: pointer; color: var(--muted);
+    transition: color .15s, background .15s;
+    white-space: nowrap; overflow: hidden;
+  }
+  .nav-item:hover  { color: var(--text); background: var(--bg3); }
+  .nav-item.active { color: #dde; background: var(--bg3); border-left: 3px solid #5a5aaa; padding-left: 11px; }
+  .nav-count { font-size: 9px; color: var(--muted); margin-left: 6px; flex-shrink: 0; }
+
+  /* ── Sélecteur de mode ── */
+  #mode-toggle {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; flex-direction: column;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    padding: 4px 0 8px;
+  }
+  .mode-btn {
+    font-family: var(--mono); font-size: 9px; letter-spacing: 2px;
+    background: none; border: none; color: var(--muted);
+    padding: 6px 14px; text-align: left; cursor: pointer;
+    transition: color .15s, background .15s;
+  }
+  .mode-btn:hover  { color: var(--text); background: var(--bg3); }
+  .mode-btn.active { color: #dde; background: var(--bg3); border-left: 3px solid #5a5aaa; padding-left: 11px; }
+
+  /* ── Zone principale ── */
+  #main-area { flex: 1; min-width: 0; padding: 16px 16px 0; }
+
+  /* ── En-tête du genre affiché ── */
+  #genre-header {
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 0 4px 10px; margin-bottom: 2px;
+  }
+  #genre-title { font-size: 14px; font-weight: bold; letter-spacing: 4px; }
+  #genre-count { font-size: 10px; color: var(--muted); }
+
+  /* ── Pagination films (dans un genre) ── */
+  #page-controls {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 4px 10px; font-size: 10px; color: var(--muted);
+  }
+  .page-btn {
+    background: var(--bg3); border: 1px solid var(--border);
+    color: var(--muted); padding: 4px 10px;
+    font-family: var(--mono); font-size: 10px; cursor: pointer;
+    border-radius: 2px; transition: border-color .15s, color .15s;
+  }
+  .page-btn:hover:not(:disabled) { border-color: #4a4a80; color: var(--text); }
+  .page-btn:disabled { opacity: .3; cursor: default; }
+  #page-info { flex: 1; text-align: center; }
+
+  /* ── Étagère ── */
+  .cassette-row {
+    display: flex; align-items: flex-end; gap: 2px; padding: 0 2px;
+    flex-wrap: wrap;
+  }
+  .shelf-board {
+    height: 10px; background: var(--wood);
+    border-top: 2px solid var(--wood-top); margin-bottom: 14px;
+  }
+
+  /* ── Grille d'affiches (mode chronologie) ── */
+  .poster-grid { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 4px 14px; }
+  .poster-card { width: 110px; cursor: pointer; }
+  .poster-thumb {
+    width: 110px; height: 163px; border-radius: 3px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px; font-weight: bold; color: #fff;
+  }
+  .poster-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+  .poster-title {
+    font-size: 10px; color: var(--text); margin-top: 6px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .poster-year { font-size: 9px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Vue jaquettes (modes genre / disque) ── */
+  .view-label { font-size: 8px; letter-spacing: 2px; color: #33335a; padding: 8px 14px 2px; }
+  .view-btn:disabled { opacity: .35; cursor: default; background: none; }
+  .poster-grid.jaquettes { gap: 18px 16px; padding: 4px 4px 16px; }
+  .jaquettes .poster-card { width: 150px; transition: transform .15s ease; }
+  .jaquettes .poster-thumb {
+    width: 150px; height: 222px; font-size: 44px;
+    box-shadow: 0 4px 10px rgba(0,0,0,.6); border: 1px solid #ffffff14;
+    transition: box-shadow .15s;
+  }
+  .jaquettes .poster-card:hover { transform: translateY(-6px); }
+  .jaquettes .poster-card:hover .poster-thumb { box-shadow: 0 10px 20px rgba(0,0,0,.7); }
+  .jaquettes .poster-card.selected { transform: translateY(-10px); }
+  .jaquettes .poster-card.selected .poster-thumb { outline: 2px solid #dde; outline-offset: 2px; }
+  .jaquettes .poster-title { font-size: 11px; }
+  .poster-drive {
+    position: absolute; bottom: 5px; left: 5px;
+    background: rgba(0,0,0,.75); color: #fff; font-size: 9px; font-weight: bold;
+    letter-spacing: 1px; padding: 2px 5px; border-radius: 2px;
+  }
+
+  /* ── Cassette ── */
+  .cassette {
+    width: 28px; height: 310px; flex-shrink: 0;
+    background: #0d0d1c; border-radius: 2px 2px 0 0;
+    border: 1px solid #18183a; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; transition: transform .15s ease, border-color .15s; user-select: none;
+  }
+  .cassette:hover    { transform: translateY(-24px); }
+  .cassette.selected { transform: translateY(-40px); }
+
+  .cassette-top { position: absolute; top: 0; left: 0; right: 0; height: 16px; background: #181830; border-radius: 2px 2px 0 0; }
+  .cassette-bottom { position: absolute; bottom: 12px; left: 0; right: 0; height: 12px; background: #181830; }
+  .cassette-reel-l, .cassette-reel-r { position: absolute; bottom: 12px; width: 14px; height: 12px; background: #101020; border-radius: 50% 50% 0 0; }
+  .cassette-reel-l { left: 3px; }
+  .cassette-reel-r { right: 3px; }
+
+  .spine-label { width: 18px; height: 200px; border-radius: 1px; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; position: relative; z-index: 1; }
+  .spine-band { width: 100%; height: 18px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold; color: #fff; }
+  .spine-mid { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .spine-title { writing-mode: vertical-rl; font-size: 11px; font-weight: bold; color: #111; white-space: nowrap; overflow: hidden; max-height: 160px; padding: 2px 0; letter-spacing: .5px; }
+  .cassette-year { position: absolute; bottom: 6px; font-size: 9px; color: #fff; letter-spacing: .3px; }
+
+  /* ── Film vu (lecture seule — se modifie dans l'appli Python) ── */
+  .spine-vu { font-size: 11px; color: #fff; text-shadow: 0 0 2px #000; }
+  .poster-thumb { position: relative; }
+  .poster-vu {
+    position: absolute; top: 5px; right: 5px;
+    background: #1d8a3a; color: #fff; font-size: 9px; font-weight: bold;
+    letter-spacing: 1px; padding: 2px 5px; border-radius: 2px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.5);
+  }
+  .detail-vu         { font-size: 11px; letter-spacing: 1px; margin-bottom: 6px; color: var(--muted); }
+  .detail-vu.is-vu   { color: #4cc070; }
+
+  /* ── Detail panel ── */
+  #vc-detail {
+    display: none; background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 20px; animation: slideDown .2s ease;
+  }
+  @keyframes slideDown { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+  .detail-inner { display: flex; gap: 20px; align-items: flex-start; max-width: 900px; }
+  .detail-poster { width: 147px; height: 216px; flex-shrink: 0; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 46px; font-weight: bold; color: #fff; background: #1a1a30; }
+  .detail-poster img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+  .detail-info { flex: 1; min-width: 0; }
+  .detail-title    { font-size: 20px; font-weight: bold; color: #dde; margin-bottom: 3px; }
+  .detail-orig     { font-size: 12px; color: var(--muted); margin-bottom: 6px; font-style: italic; }
+  .detail-meta     { font-size: 11px; letter-spacing: 2px; margin-bottom: 6px; }
+  .detail-note     { font-size: 13px; color: #aab; margin-bottom: 4px; }
+  .detail-drive    { font-size: 10px; color: var(--muted); letter-spacing: 1px; margin-bottom: 10px; }
+  .detail-synopsis { font-size: 13px; color: #9090b8; line-height: 1.7; font-family: Georgia, serif; margin-top: 8px; }
+  #detail-close { background: none; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; cursor: pointer; font-family: var(--mono); font-size: 12px; border-radius: 2px; flex-shrink: 0; transition: border-color .15s; }
+  #detail-close:hover { border-color: #4a4a80; color: var(--text); }
+
+  #vc-empty { display: none; padding: 60px 20px; text-align: center; color: var(--muted); font-size: 13px; letter-spacing: 2px; }
+
+  footer { padding: 10px 20px; font-size: 9px; color: #22223a; letter-spacing: 2px; text-align: center; border-top: 1px solid var(--border); margin-top: 8px; }
+
+  body::after { content: ''; pointer-events: none; position: fixed; inset: 0; z-index: 9999; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.04) 2px, rgba(0,0,0,.04) 4px); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">VIDEO CLUB</div>
+    <div class="logo-sub">◆ EST. 1983 ◆</div>
+  </div>
+  <img src="bandeau.jpg" alt="" style="height:44px;width:auto;object-fit:contain;opacity:.85;border-radius:2px;">
+  <div class="header-stats" id="vc-stats">Chargement…</div>
+  <div class="search-wrap">
+    <button id="btn-pick" title="Tire au sort un film pas encore vu (parmi les films affichés)">🎲 SOIRÉE CINÉ</button>
+    <input id="vc-search" type="text" placeholder="Rechercher un titre…">
+  </div>
+</header>
+
+<div id="vc-detail">
+  <div class="detail-inner">
+    <div class="detail-poster" id="dp-poster"></div>
+    <div class="detail-info">
+      <div class="detail-pick"     id="dp-pick">🎲 VOTRE FILM DE LA SOIRÉE</div>
+      <div class="detail-title"    id="dp-title"></div>
+      <div class="detail-orig"     id="dp-orig"></div>
+      <div class="detail-meta"     id="dp-meta"></div>
+      <div class="detail-note"     id="dp-note"></div>
+      <div class="detail-vu"       id="dp-vu"></div>
+      <div class="detail-drive"    id="dp-drive"></div>
+      <div class="detail-synopsis" id="dp-synopsis"></div>
+    </div>
+    <button id="detail-close">✕ Fermer</button>
+  </div>
+</div>
+
+<div id="layout">
+  <nav id="genre-nav">
+    <div id="mode-toggle">
+      <button class="mode-btn active" data-mode="genre">GENRE</button>
+      <button class="mode-btn" data-mode="drive">DISQUE</button>
+      <button class="mode-btn" data-mode="year">CHRONOLOGIE</button>
+      <div class="view-label">VUE</div>
+      <button class="mode-btn view-btn active" data-view="tranches">▥ TRANCHES</button>
+      <button class="mode-btn view-btn" data-view="jaquettes">▦ JAQUETTES</button>
+    </div>
+    <div id="nav-items"></div>
+  </nav>
+  <div id="main-area">
+    <div id="genre-header">
+      <span id="genre-title"></span>
+      <span id="genre-count"></span>
+    </div>
+    <div id="page-controls">
+      <button class="page-btn" id="btn-prev">◀ Préc.</button>
+      <span id="page-info"></span>
+      <button class="page-btn" id="btn-next">Suiv. ▶</button>
+    </div>
+    <div class="cassette-row" id="cassette-row"></div>
+    <div class="poster-grid" id="poster-grid" style="display:none"></div>
+    <div class="shelf-board"></div>
+    <div id="vc-empty">AUCUN RÉSULTAT</div>
+  </div>
+</div>
+
+<footer>VIDEO CLUB · INSTANTANÉ DU 13/12/2026 · LECTURE SEULE</footer>
+
+<script>
+// ── Instantané iPad (export_ipad.py) : l'API Flask est remplacée par films.json.
+//    Lecture seule : aucune écriture possible, il n'y a pas de serveur.
+(function () {
+  const donnees = fetch('films.json', { cache: 'no-cache' }).then(r => r.json());
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const rep  = v => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } });
+  const vraiFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.startsWith('/api/stats'))  return rep((await donnees).stats);
+    if (u.startsWith('/api/movies')) {
+      const films = (await donnees).films;
+      const q = norm(new URLSearchParams(u.split('?')[1] || '').get('q'));
+      return rep(q ? films.filter(m => norm(m.titre).includes(q)) : films);
+    }
+    return vraiFetch(url, opts);
+  };
+})();
+</script>
+<script>
+const PAGE_SIZE = { genre: 50, drive: 50, year: 10 };
+
+const MODES = {
+  genre: { keyFn: m => firstGenre(m.genres) },
+  drive: { keyFn: m => m.drive || 'Disque inconnu' },
+  year:  { keyFn: m => m.annee ? String(m.annee) : 'Année inconnue' },
+};
+
+const MODE_SORTERS = {
+  genre: (a, b) => a.localeCompare(b),
+  drive: (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+  year:  (a, b) => {
+    if (a === 'Année inconnue') return 1;
+    if (b === 'Année inconnue') return -1;
+    return Number(a) - Number(b); // plus ancien → plus récent
+  },
+};
+
+const GENRE_COLORS = {
+  'Action':'#e84040','Adventure':'#4caf50','Animation':'#c6e040',
+  'Comedy':'#ff9800','Crime':'#a08060','Documentary':'#26c6da',
+  'Drama':'#42a5f5','Fantasy':'#ce93d8','History':'#ffd54f',
+  'Horror':'#ab47bc','Music':'#f06292','Mystery':'#7986cb',
+  'Romance':'#ef9a9a','Sci-Fi':'#29b6f6','Science Fiction':'#29b6f6',
+  'Thriller':'#ff7043','War':'#90a4ae','Western':'#d4a843',
+};
+const DEFAULT_COLOR = '#9090c0';
+
+function genreColor(genres) {
+  if (!genres) return DEFAULT_COLOR;
+  return GENRE_COLORS[genres.split(',')[0].trim()] || DEFAULT_COLOR;
+}
+function firstGenre(genres) { return genres ? genres.split(',')[0].trim() : 'Non classé'; }
+function formatSize(b) {
+  if (!b) return '';
+  if (b >= 1073741824) return (b/1073741824).toFixed(1)+' Go';
+  if (b >= 1048576)    return (b/1048576).toFixed(1)+' Mo';
+  return (b/1024).toFixed(0)+' Ko';
+}
+function darkenHex(hex, amt=60) {
+  const n = parseInt(hex.replace('#',''),16);
+  return `rgb(${Math.max(0,(n>>16)-amt)},${Math.max(0,((n>>8)&0xff)-amt)},${Math.max(0,(n&0xff)-amt)})`;
+}
+
+let allMovies      = [];   // tableau brut de la dernière requête /api/movies
+let currentMode    = 'genre';
+let groups         = {};   // clé de section → [movies]
+let sectionList    = [];   // clés de section triées
+let currentSection = null;
+let currentPage    = 0;
+let selectedEl     = null;
+
+// Vue des modes genre / disque : 'tranches' (cassettes) ou 'jaquettes' (affiches).
+// Le mode chronologie affiche toujours des affiches. Choix mémorisé localement.
+let currentView = 'tranches';
+try { if (localStorage.getItem('vc-view') === 'jaquettes') currentView = 'jaquettes'; } catch (e) {}
+
+// ── Chargement ──────────────────────────────────────────────────
+
+async function loadStats() {
+  const s = await fetch('/api/stats').then(r => r.json());
+  document.getElementById('vc-stats').innerHTML =
+    `${s.total} cassettes · ${s.enrichis} enrichies · ${s.nb_disques} disques · ${s.vus} vues`;
+}
+
+async function loadMovies(q='') {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  allMovies = await fetch('/api/movies?' + params).then(r => r.json());
+  regroup();
+}
+
+function regroup() {
+  const { keyFn } = MODES[currentMode];
+  groups = {};
+  allMovies.forEach(m => {
+    const k = keyFn(m);
+    (groups[k] ||= []).push(m);
+  });
+  sectionList = Object.keys(groups).sort(MODE_SORTERS[currentMode]);
+
+  buildNav();
+
+  if (sectionList.length) {
+    showSection(sectionList[0], 0);
+  } else {
+    document.getElementById('cassette-row').innerHTML = '';
+    document.getElementById('poster-grid').innerHTML = '';
+    document.getElementById('vc-empty').style.display = 'block';
+  }
+}
+
+function setMode(mode) {
+  if (mode === currentMode) return;
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn[data-mode]').forEach(b =>
+    b.classList.toggle('active', b.dataset.mode === mode));
+  updateViewButtons();
+  regroup();   // pas de refetch réseau — on regroupe le tableau déjà chargé
+}
+
+function setView(view) {
+  if (view === currentView || currentMode === 'year') return;
+  currentView = view;
+  try { localStorage.setItem('vc-view', view); } catch (e) {}
+  updateViewButtons();
+  if (currentSection !== null && groups[currentSection]) showSection(currentSection, currentPage);
+}
+
+function updateViewButtons() {
+  document.querySelectorAll('.view-btn').forEach(b => {
+    b.classList.toggle('active', currentMode !== 'year' && b.dataset.view === currentView);
+    b.disabled = currentMode === 'year';   // chronologie = déjà des affiches
+  });
+}
+
+// ── Navigation latérale ──────────────────────────────────────────
+
+function sectionLabel(key) {
+  // Mode disque : la clé complète ("D: Disque 14") sert à distinguer les
+  // sections, mais la lettre "D:" est réattribuée par Windows et n'apporte
+  // rien à l'affichage — trop de place perdue pour un mot presque toujours
+  // identique. On n'affiche que le label physique du disque.
+  if (currentMode === 'drive') return key.replace(/^[A-Za-z]:\s*/, '') || key;
+  return key;
+}
+
+function buildNav() {
+  const nav = document.getElementById('nav-items');
+  nav.innerHTML = '';
+  sectionList.forEach(key => {
+    const color = currentMode === 'genre' ? genreColor(groups[key][0].genres) : null;
+    const btn = document.createElement('button');
+    btn.className = 'nav-item';
+    btn.dataset.section = key;
+    btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis">${sectionLabel(key).toUpperCase()}</span><span class="nav-count">${groups[key].length}</span>`;
+    if (color) btn.style.color = color;
+    btn.addEventListener('click', () => showSection(key, 0));
+    nav.appendChild(btn);
+  });
+}
+
+function setActiveNav(key) {
+  document.querySelectorAll('.nav-item').forEach(b =>
+    b.classList.toggle('active', b.dataset.section === key)
+  );
+}
+
+// ── Affichage d'une section ───────────────────────────────────────
+
+function showSection(key, page) {
+  currentSection = key;
+  currentPage    = page;
+  selectedEl     = null;
+  document.getElementById('vc-detail').style.display = 'none';
+
+  setActiveNav(key);
+
+  const list  = groups[key];
+  const total = list.length;
+  const size  = PAGE_SIZE[currentMode];
+  const pages = Math.ceil(total / size);
+  const start = page * size;
+  const slice = list.slice(start, start + size);
+
+  // En-tête
+  const titleEl = document.getElementById('genre-title');
+  titleEl.textContent = sectionLabel(key).toUpperCase();
+  titleEl.style.color = currentMode === 'genre' ? genreColor(list[0].genres) : '#dde';
+  document.getElementById('genre-count').textContent =
+    `${total} film${total > 1 ? 's' : ''}`;
+
+  // Contrôles de page
+  document.getElementById('page-info').textContent =
+    pages > 1 ? `page ${page+1} / ${pages}` : '';
+  document.getElementById('btn-prev').disabled = (page === 0);
+  document.getElementById('btn-next').disabled = (page >= pages - 1);
+
+  // Étagère : cassettes (genre/disque) ou grille d'affiches (chronologie,
+  // ou vue « jaquettes » en genre/disque)
+  const row  = document.getElementById('cassette-row');
+  const grid = document.getElementById('poster-grid');
+  const jaquettes = currentMode !== 'year' && currentView === 'jaquettes';
+  grid.classList.toggle('jaquettes', jaquettes);
+  if (currentMode === 'year' || jaquettes) {
+    row.style.display  = 'none';
+    grid.style.display = 'flex';
+    row.innerHTML  = '';
+    grid.innerHTML = '';
+    slice.forEach(movie => grid.appendChild(buildPosterCard(movie, jaquettes)));
+  } else {
+    grid.style.display = 'none';
+    row.style.display   = 'flex';
+    grid.innerHTML = '';
+    row.innerHTML  = '';
+    slice.forEach(movie => row.appendChild(buildCassette(movie)));
+  }
+
+  document.getElementById('vc-empty').style.display = slice.length ? 'none' : 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── Cassette ────────────────────────────────────────────────────
+
+function buildCassette(movie) {
+  const color = genreColor(movie.genres);
+  const c = document.createElement('div');
+  c.className = 'cassette';
+  c.dataset.id = movie.id;
+  c.title = `${movie.titre} (${movie.annee || '?'})${movie.vu ? ' · vu' : ''}`;
+
+  const dark     = darkenHex(color);
+  const driveNum = movie.drive ? (movie.drive.match(/\d+/) || [''])[0] : '';
+
+  c.innerHTML = `
+    <div class="cassette-top"></div>
+    <div class="spine-label" style="background:${color}">
+      <div class="spine-band" style="background:${dark}">${driveNum}</div>
+      <div class="spine-mid"><span class="spine-title">${movie.titre}</span></div>
+      <div class="spine-band" style="background:${dark}">${movie.vu ? '<span class="spine-vu">✔</span>' : ''}</div>
+    </div>
+    <div class="cassette-bottom"></div>
+    <div class="cassette-reel-l"></div>
+    <div class="cassette-reel-r"></div>
+    ${movie.annee ? `<span class="cassette-year">${movie.annee}</span>` : ''}
+  `;
+  c.style.borderColor = color + '55';
+
+  c.addEventListener('mouseenter', () => { if (c !== selectedEl) c.style.transform = 'translateY(-24px)'; });
+  c.addEventListener('mouseleave', () => { if (c !== selectedEl) c.style.transform = 'translateY(0)'; });
+  c.addEventListener('click', () => {
+    if (selectedEl && selectedEl !== c) { selectedEl.classList.remove('selected'); selectedEl.style.transform = 'translateY(0)'; }
+    selectedEl = c;
+    c.classList.add('selected');
+    showDetail(movie);
+  });
+  return c;
+}
+
+// ── Affiche (mode chronologie) ────────────────────────────────────
+
+function buildPosterCard(movie, jaquette = false) {
+  const color = genreColor(movie.genres);
+  const card = document.createElement('div');
+  card.className = 'poster-card';
+  card.dataset.id = movie.id;
+  card.title = `${movie.titre} (${movie.annee || '?'})`;
+
+  const thumb = document.createElement('div');
+  thumb.className = 'poster-thumb';
+  thumb.style.background = color;
+  if (movie.poster) {
+    const img = document.createElement('img');
+    img.alt = movie.titre;
+    img.onerror = () => { thumb.textContent = movie.titre.charAt(0); };
+    img.src = movie.poster;
+    thumb.appendChild(img);
+  } else {
+    thumb.textContent = movie.titre.charAt(0);
+  }
+  if (movie.vu) thumb.insertAdjacentHTML('beforeend', '<span class="poster-vu">✔ VU</span>');
+  // Vue jaquettes : n° du disque en pastille (comme sur la tranche de la cassette)
+  const driveNum = jaquette && movie.drive ? (movie.drive.match(/\d+/) || [''])[0] : '';
+  if (driveNum) thumb.insertAdjacentHTML('beforeend', `<span class="poster-drive" title="${movie.drive}">💾 ${driveNum}</span>`);
+
+  card.appendChild(thumb);
+  card.insertAdjacentHTML('beforeend', `
+    <div class="poster-title">${movie.titre}</div>
+    <div class="poster-year">${movie.annee || ''}</div>
+  `);
+
+  card.addEventListener('click', () => {
+    if (selectedEl) selectedEl.classList.remove('selected');
+    selectedEl = card;
+    card.classList.add('selected');
+    showDetail(movie);
+  });
+  return card;
+}
+
+// ── Panneau détail ───────────────────────────────────────────────
+
+function showDetail(movie, isPick = false) {
+  const color = genreColor(movie.genres);
+  const panel = document.getElementById('vc-detail');
+  panel.style.display = 'block';
+  document.getElementById('dp-pick').classList.toggle('on', isPick);
+
+  const poster = document.getElementById('dp-poster');
+  poster.style.background = color;
+  poster.innerHTML = '';
+  if (movie.poster) {
+    const img = document.createElement('img');
+    img.alt = movie.titre;
+    img.onerror = () => { poster.textContent = movie.titre.charAt(0); };
+    img.src = movie.poster;
+    poster.appendChild(img);
+  } else {
+    poster.textContent = movie.titre.charAt(0);
+  }
+
+  document.getElementById('dp-title').textContent = movie.titre;
+  document.getElementById('dp-orig').textContent =
+    (movie.titre_original && movie.titre_original !== movie.titre) ? movie.titre_original : '';
+
+  const meta = document.getElementById('dp-meta');
+  meta.style.color = color;
+  meta.textContent = [movie.genres||'', movie.annee||'', movie.duree||'', 'VHS'].filter(Boolean).join('  ·  ');
+
+  document.getElementById('dp-note').textContent  = movie.note ? `⭐ ${movie.note.toFixed(1)} / 10` : '';
+  const vu = document.getElementById('dp-vu');
+  vu.textContent = movie.vu ? '✔ DÉJÀ VU' : '○ PAS ENCORE VU';
+  vu.classList.toggle('is-vu', !!movie.vu);
+  document.getElementById('dp-drive').textContent = [
+    movie.drive  ? `💾 ${movie.drive}` : '',
+    movie.taille ? formatSize(movie.taille) : '',
+  ].filter(Boolean).join('  ·  ');
+  document.getElementById('dp-synopsis').textContent = movie.synopsis || '';
+
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── Soirée ciné : tirage au sort d'un film non vu ─────────────────
+
+const filmKey = m => m.tmdb_id ? 'tt' + m.tmdb_id : 'v' + m.id;
+let lastPickKey = null;
+
+function pickTonight() {
+  // Films non vus parmi ceux chargés (la recherche en cours s'applique),
+  // une seule entrée par film même s'il existe plusieurs copies.
+  const keys = new Set();
+  const pool = allMovies.filter(m => !m.vu && !keys.has(filmKey(m)) && keys.add(filmKey(m)));
+  const btn = document.getElementById('btn-pick');
+  if (!pool.length) {
+    btn.textContent = '✔ TOUT EST VU !';
+    setTimeout(() => { btn.textContent = '🎲 SOIRÉE CINÉ'; }, 1800);
+    return;
+  }
+  // Nouveau tirage = jamais deux fois de suite le même film
+  const candidates = pool.length > 1 ? pool.filter(m => filmKey(m) !== lastPickKey) : pool;
+  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+  lastPickKey = filmKey(pick);
+
+  // Petit effet « roulette » avant de révéler le film
+  btn.disabled = true;
+  let n = 0;
+  const spin = setInterval(() => {
+    showDetail(pool[Math.floor(Math.random() * pool.length)], true);
+    if (++n >= 10) {
+      clearInterval(spin);
+      revealPick(pick);
+      btn.disabled = false;
+    }
+  }, 70);
+}
+
+function revealPick(movie) {
+  // Ouvre la section / la page qui contient le film et met sa cassette en avant
+  const key  = MODES[currentMode].keyFn(movie);
+  const page = Math.floor(groups[key].indexOf(movie) / PAGE_SIZE[currentMode]);
+  showSection(key, page);
+  const el = document.querySelector(`[data-id="${movie.id}"]`);
+  if (el) {
+    selectedEl = el;
+    el.classList.add('selected');
+    if (el.classList.contains('cassette')) el.style.transform = 'translateY(-40px)';
+  }
+  showDetail(movie, true);
+}
+
+// ── Événements ───────────────────────────────────────────────────
+
+document.getElementById('btn-pick').addEventListener('click', pickTonight);
+
+document.getElementById('detail-close').addEventListener('click', () => {
+  document.getElementById('vc-detail').style.display = 'none';
+  if (selectedEl) { selectedEl.classList.remove('selected'); selectedEl.style.transform = 'translateY(0)'; selectedEl = null; }
+});
+
+document.getElementById('btn-prev').addEventListener('click', () => showSection(currentSection, currentPage - 1));
+document.getElementById('btn-next').addEventListener('click', () => showSection(currentSection, currentPage + 1));
+
+document.querySelectorAll('.mode-btn[data-mode]').forEach(b =>
+  b.addEventListener('click', () => setMode(b.dataset.mode))
+);
+document.querySelectorAll('.view-btn').forEach(b =>
+  b.addEventListener('click', () => setView(b.dataset.view))
+);
+updateViewButtons();
+
+let searchTimer;
+document.getElementById('vc-search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadMovies(e.target.value), 300);
+});
+
+// ── Init ─────────────────────────────────────────────────────────
+Promise.all([loadStats(), loadMovies()]);
+</script>
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
