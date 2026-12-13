@@ -393,8 +393,8 @@ let selectedEl     = null;
 
 // Vue des modes genre / disque : 'tranches' (cassettes) ou 'jaquettes' (affiches).
 // Le mode chronologie affiche toujours des affiches. Choix mémorisé localement.
-let currentView = 'tranches';
-try { if (localStorage.getItem('vc-view') === 'jaquettes') currentView = 'jaquettes'; } catch (e) {}
+let currentView = 'jaquettes';
+try { if (localStorage.getItem('vc-view') === 'tranches') currentView = 'tranches'; } catch (e) {}
 
 // ── Chargement ──────────────────────────────────────────────────
 
