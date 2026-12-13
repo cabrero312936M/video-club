@@ -1,5 +1,5 @@
 // Service worker de l'instantané iPad (généré par export_ipad.py — ne pas modifier à la main).
-const VERSION = '20261213-1508';
+const VERSION = '20261213-1521';
 const CACHE = 'video-club-' + VERSION;
 const AFFICHES = 'video-club-affiches';          // garde les affiches d'un export à l'autre
 const BASE = ['./', 'index.html', 'films.json', 'bandeau.jpg', 'manifest.webmanifest'];
